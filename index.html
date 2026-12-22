@@ -237,7 +237,7 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
 
 <div class="app">
 
-  <div class="sec"><i class="ti ti-calendar-stats"></i> Visão anual 2026</div>
+  <div class="sec"><i class="ti ti-calendar-stats"></i> Visão anual <span id="anual-ano"></span></div>
   <div class="anual-strip">
     <div class="anual-strip-title">
       <span>Entradas <span style="color:rgba(99,153,34,.9)">▬</span> &nbsp; Saídas <span style="color:rgba(226,75,74,.9)">▬</span></span>
@@ -257,6 +257,7 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
   </div>
 
   <div class="cards-grid" id="cards"></div>
+  <div class="metric-card" id="card-cartoes" style="margin-bottom:16px"></div>
 
   <div class="tabs">
     <button type="button" class="tab-btn on" id="tb-lanc" onclick="setTab('lanc')">Lançamentos</button>
@@ -638,12 +639,12 @@ function desfazer(){
 
 function mudaMes(d){mesAtual+=d;if(mesAtual>11){mesAtual=0;anoAtual++;}if(mesAtual<0){mesAtual=11;anoAtual--;}rAll();}
 function voltaHoje(){const h=new Date();mesAtual=h.getMonth();anoAtual=h.getFullYear();rAll();}
-function jumpMes(i){mesAtual=i;anoAtual=2026;rAll();}
+function jumpMes(i){mesAtual=i;rAll();}
 
 function rAnual(){
-  // Calcula dinamicamente do todosDados para 2026
+  document.getElementById('anual-ano').textContent=anoAtual;
   const anualE=[], anualS=[];
-  for(let i=0;i<12;i++){const r=calcMes(2026,i);anualE.push(r.e);anualS.push(r.s);}
+  for(let i=0;i<12;i++){const r=calcMes(anoAtual,i);anualE.push(r.e);anualS.push(r.s);}
   const maxAll=Math.max(...anualE,...anualS,1);
   const tot=anualE.reduce((a,b)=>a+b,0)-anualS.reduce((a,b)=>a+b,0);
   document.getElementById('anual-total').textContent='Saldo anual: '+fmt(tot);
@@ -651,8 +652,8 @@ function rAnual(){
     const hE=Math.max(2,Math.round((anualE[i]/maxAll)*36));
     const hS=Math.max(2,Math.round((anualS[i]/maxAll)*36));
     const sl=anualE[i]-anualS[i];
-    const cur=i===mesAtual&&anoAtual===2026;
-    return`<div class="am-col${cur?' atual':''}" onclick="jumpMes(${i})" title="${n}/26  E:${fmtK(anualE[i])}  S:${fmtK(anualS[i])}">
+    const cur=i===mesAtual;
+    return`<div class="am-col${cur?' atual':''}" onclick="jumpMes(${i})" title="${n}/${String(anoAtual).slice(2)}  E:${fmtK(anualE[i])}  S:${fmtK(anualS[i])}">
       <div class="am-bar-wrap">
         <div class="am-bar" style="height:${hE}px;background:rgba(99,153,34,.75)"></div>
         <div class="am-bar" style="height:${hS}px;background:rgba(226,75,74,.75)"></div>
@@ -802,6 +803,22 @@ function rTable(){
     }).join('');
 }
 
+function rResumoCartoes(){
+  const box=document.getElementById('card-cartoes'); if(!box) return;
+  const map={}; let tot=0, pago=0;
+  gD().forEach(d=>{
+    if(!isCartao(d)) return;
+    const n=String(d.c).trim(), k=n.toLowerCase();
+    if(!map[k]) map[k]={n,v:0};
+    map[k].v+=d.v; tot+=d.v; if(d.pago) pago+=d.v;
+  });
+  const linhas=Object.values(map).sort((a,b)=>b.v-a.v).map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:5px 0;border-top:1px solid rgba(255,255,255,.06)"><span style="color:#8a9ab5">${escAttr(x.n)}</span><span style="font-variant-numeric:tabular-nums">${fmt(x.v)}</span></div>`).join('');
+  box.innerHTML=`<div class="lbl"><span class="dot" style="background:#378ADD"></span>💳 Total dos cartões — ${NM[mesAtual]}/${String(anoAtual).slice(2)}</div>
+    <div class="val vr">${fmt(tot)}</div>
+    <div style="font-size:11px;color:#5a6a80;margin:4px 0 8px">Pago: ${fmt(pago)} · Pendente: ${fmt(tot-pago)}</div>
+    ${linhas||'<div style="font-size:12px;color:#5a6a80">Nenhum cartão neste mês.</div>'}`;
+}
+
 function togglePago(i){
   const d=gD();
   if(!d[i]||d[i].modo==='entrada') return;
@@ -930,7 +947,7 @@ function setTab(t){
   if(t==='graf'){ rPie(); rCredChart(); }
   if(t==='acum'){ rBalao(); }
 }
-function rAll(){rCards();rPie();rTable();rAnual();rBalao();rCredChart();rCartaoItens();atualizaUndoBtn();}
+function rAll(){rCards();rResumoCartoes();rPie();rTable();rAnual();rBalao();rCredChart();rCartaoItens();atualizaUndoBtn();}
 function rm(i){
   const d=gD();const it=d[i];if(!it)return;
   const mes=NM[mesAtual]+'/'+anoAtual;
@@ -1007,6 +1024,7 @@ function showT(msg,err=false){const t=document.getElementById('toast');t.textCon
 const CARTAO_IDS = ['cartao']; // formas consideradas cartão
 let slIdx = null; // índice do lançamento sendo detalhado
 let slItems = []; // sub-itens em edição
+let slEditIdx = null; // item do detalhamento sendo alterado
 
 function isCartao(d) {
   if (d.modo !== 'saida') return false;
@@ -1036,8 +1054,24 @@ let slLastDt = '';
 function hojeISO(){const t=new Date();return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');}
 function dtCurta(iso){ if(!iso) return ''; const [y,m,d]=iso.split('-'); return d+'/'+m; }
 
+function slBtn() {
+  document.querySelector('.sl-badd').innerHTML = slEditIdx === null
+    ? '<i class="ti ti-plus" style="font-size:13px"></i> Add'
+    : '<i class="ti ti-check" style="font-size:13px"></i> Alterar';
+}
+function slEdit(i) {
+  const x = slItems[i];
+  slEditIdx = i;
+  document.getElementById('sl-desc').value = x.desc;
+  document.getElementById('sl-val').value = x.val;
+  document.getElementById('sl-dt').value = x.dt || '';
+  slBtn();
+  document.getElementById('sl-desc').focus();
+}
+
 function openSL(i) {
   slIdx = i;
+  slEditIdx = null; slBtn();
   const d = gD()[i];
   slItems = d.subs ? JSON.parse(JSON.stringify(d.subs)) : [];
   document.getElementById('sl-credor').textContent = d.c;
@@ -1054,6 +1088,7 @@ function closeSL() {
   document.getElementById('sl-modal').style.display = 'none';
   slIdx = null;
   slItems = [];
+  slEditIdx = null; slBtn();
 }
 
 function slAdd() {
@@ -1061,8 +1096,16 @@ function slAdd() {
   const val = parseFloat(document.getElementById('sl-val').value);
   if (!desc || isNaN(val) || val <= 0) { showT('Preencha descrição e valor.', true); return; }
   const dt = document.getElementById('sl-dt').value || '';
-  slLastDt = dt;
-  slItems.push(dt ? { desc, val, dt } : { desc, val });
+  if (slEditIdx === null) {
+    slLastDt = dt;
+    slItems.push(dt ? { desc, val, dt } : { desc, val });
+  } else {
+    const item = { ...slItems[slEditIdx], desc, val };
+    if (dt) item.dt = dt; else delete item.dt;
+    slItems[slEditIdx] = item;
+    slEditIdx = null; slBtn();
+    document.getElementById('sl-dt').value = slLastDt || hojeISO();
+  }
   document.getElementById('sl-desc').value = '';
   document.getElementById('sl-val').value = '';
   document.getElementById('sl-desc').focus();
@@ -1072,6 +1115,11 @@ function slAdd() {
 
 function slRemove(i) {
   slItems.splice(i, 1);
+  if (slEditIdx !== null) {
+    slEditIdx = null; slBtn();
+    document.getElementById('sl-desc').value = '';
+    document.getElementById('sl-val').value = '';
+  }
   slPersist();
   renderSL();
 }
@@ -1112,6 +1160,7 @@ function renderSL() {
         ${x.dt?`<span class="sl-item-dt">${dtCurta(x.dt)}</span>`:''}
         <span class="sl-item-desc">${x.desc}</span>
         <span class="sl-item-val">${fmt(x.val)}</span>
+        <button class="sl-item-del" onclick="slEdit(${i})" title="Alterar"><i class="ti ti-pencil" style="font-size:12px"></i></button>
         <button class="sl-item-del" onclick="slRemove(${i})" title="Remover"><i class="ti ti-x" style="font-size:12px"></i></button>
       </div>`).join('')
     : '<div style="font-size:12px;color:#5a6a80;padding:6px 0">Nenhum item ainda. Adicione onde foi cada gasto!</div>';
