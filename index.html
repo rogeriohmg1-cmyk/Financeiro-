@@ -257,7 +257,7 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
   </div>
 
   <div class="cards-grid" id="cards"></div>
-  <div class="metric-card" id="card-cartoes" style="margin-bottom:16px"></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px;align-items:start"><div class="metric-card" id="card-cartoes"></div><div class="metric-card" id="card-ano"></div></div>
 
   <div class="tabs">
     <button type="button" class="tab-btn on" id="tb-lanc" onclick="setTab('lanc')">Lançamentos</button>
@@ -308,6 +308,7 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
       <label>Valor (R$)</label>
       <input type="number" id="iv" placeholder="0,00" step="0.01" min="0" inputmode="decimal" style="max-width:200px">
     </div>
+    <div class="ff" id="pgwrap" style="margin-bottom:10px"><label>Forma de pagamento</label><select id="ipg" style="width:100%;background:#0f1318;color:#e8edf5;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px;font-family:inherit"></select><div style="font-size:11px;color:#5a6a80;margin-top:4px">Compra no cartão entra no detalhamento da fatura do mês aberto, sem contar duas vezes.</div></div>
     <div class="cbrow" id="cbrow">
       <input type="checkbox" id="chk">
       <label for="chk">Repete no próximo mês?</label>
@@ -410,6 +411,7 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
       <label>Valor (R$)</label>
       <input type="number" id="m-v" step="0.01" min="0" inputmode="decimal" style="max-width:200px">
     </div>
+    <div class="ff" id="m-pgwrap" style="margin-bottom:12px"><label>Forma de pagamento</label><select id="m-pg" style="width:100%;background:#0f1318;color:#e8edf5;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px;font-family:inherit"></select></div>
     <div id="m-trow" class="tipo-row">
       <label class="rlbl"><input type="radio" name="mtipo" value="Variável"> Variável</label>
       <label class="rlbl"><input type="radio" name="mtipo" value="Fixo"> Fixo</label>
@@ -769,6 +771,30 @@ function rPie(){
       plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.label}: ${fmt(c.raw)} (${((c.raw/tot)*100).toFixed(1)}%)`}}}}});
 }
 
+const PAGS=['Cartão Nubank PJ','Cartão Nubank','Cartão Paula','Pensão','Dinheiro','Pix','Débito','Boleto'];
+const CARTAO_PG={'Cartão Nubank PJ':'Nubank PJ','Cartão Nubank':'Nubank','Cartão Paula':'Paula'};
+['ipg','m-pg'].forEach(id=>document.getElementById(id).innerHTML='<option value="">Selecione...</option>'+PAGS.map(p=>`<option>${p}</option>`).join(''));
+
+function lancarNoCartao(dados,cartao,desc,v){
+  let f=dados.find(x=>isCartao(x)&&String(x.c).trim().toLowerCase()===cartao.toLowerCase());
+  if(!f){f={modo:'saida',t:'Variável',c:cartao,d:'Cartão de crédito',v:0,p:false,cor:nC(),pago:false,subs:[]};dados.push(f);}
+  if(!f.subs||!f.subs.length) f.subs=f.v>0?[{desc:'Saldo anterior sem detalhar',val:f.v,dt:''}]:[];
+  f.subs.push({desc,val:v,dt:hojeISO()});
+  f.v=Math.round(f.subs.reduce((a,x)=>a+x.val,0)*100)/100;
+  f.pago=false;
+}
+
+function rAno(){
+  const box=document.getElementById('card-ano'); if(!box) return;
+  const h=new Date(), lim=anoAtual<h.getFullYear()?11:anoAtual>h.getFullYear()?-1:h.getMonth();
+  let e=0,s=0;
+  for(let m=0;m<=lim;m++){const t=calcMes(anoAtual,m);e+=t.e;s+=t.s;}
+  const linha=(n,v,c)=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)"><span style="color:#8a9ab5">${n}</span><span class="${c}" style="font-weight:600;font-variant-numeric:tabular-nums">${fmt(v)}</span></div>`;
+  box.innerHTML=`<div class="lbl"><span class="dot" style="background:#5DCAA5"></span>📊 Ano ${anoAtual}${lim>=0?' — Jan a '+NM[lim]:''}</div>
+    <div class="val ${e-s>=0?'vb':'vr'}">${fmt(e-s)}</div><div style="font-size:11px;color:#5a6a80;margin:4px 0 8px">Saldo (entradas menos saídas)</div>
+    ${linha('Total de entradas',e,'vg')}${linha('Total de saídas',s,'vr')}`;
+}
+
 function fL(id){const f=FORMAS.find(x=>x.id===id);return f?f.l:'—';}
 
 function rTable(){
@@ -793,7 +819,7 @@ function rTable(){
           ${d.subs && d.subs.length ? `<span style="font-size:11px;color:#5a6a80;margin-left:8px">${d.subs.map(x=>`${x.dt?dtCurta(x.dt)+' ':''}${x.desc}: ${fmt(x.val)}`).join(' · ')}</span>` : ''}
         </div>` : '';
       return`<div class="trow${(!e&&d.pago)?' pago':''}" style="${(!e&&isDet(d))?'flex-wrap:wrap;display:grid;grid-template-columns:68px 1fr 1fr 96px 80px 62px':''}"><span>${b}</span><span style="font-weight:500${!e?';cursor:pointer;text-decoration:underline dotted #5a6a80;text-underline-offset:3px':''}" ${!e?`onclick="openCred(gD()[${i}].c)" title="Ver quanto já paguei no ano"`:''}>${d.c}</span>
-        <span class="dcol" style="color:#8a9ab5">${d.d}</span>
+        <span class="dcol" style="color:#8a9ab5">${d.d}${d.pg?`<br><small style="color:#378ADD">${d.pg}</small>`:''}</span>
         <span style="font-variant-numeric:tabular-nums;${vs}">${e?'+ ':''}${fmt(d.v)}</span>
         <span>${via}</span>
         <span class="act-btns">
@@ -947,7 +973,7 @@ function setTab(t){
   if(t==='graf'){ rPie(); rCredChart(); }
   if(t==='acum'){ rBalao(); }
 }
-function rAll(){rCards();rResumoCartoes();rPie();rTable();rAnual();rBalao();rCredChart();rCartaoItens();atualizaUndoBtn();}
+function rAll(){rCards();rAno();rResumoCartoes();rPie();rTable();rAnual();rBalao();rCredChart();rCartaoItens();atualizaUndoBtn();}
 function rm(i){
   const d=gD();const it=d[i];if(!it)return;
   const mes=NM[mesAtual]+'/'+anoAtual;
@@ -963,6 +989,8 @@ function openEdit(i){
   document.getElementById('m-d').value=d.d;
   document.getElementById('m-v').value=d.v;
   document.getElementById('m-trow').style.display=e?'none':'flex';
+  document.getElementById('m-pgwrap').style.display=e?'none':'block';
+  document.getElementById('m-pg').value=d.pg||'';
   document.getElementById('m-crow').style.display=e?'none':'flex';
   if(!e){document.querySelectorAll('input[name="mtipo"]').forEach(r=>r.checked=r.value===d.t);document.getElementById('m-p').checked=!!d.p;}
   document.getElementById('modal').style.display='flex';
@@ -975,7 +1003,8 @@ function saveEdit(){
   if(!nc||!nd||isNaN(nv)||nv<=0){showT('Preencha todos os campos.',true);return;}
   snapMes('editou '+item.c+' '+fmt(item.v)+' → '+fmt(nv));
   item.c=nc;item.d=nd;item.v=nv;
-  if(item.m==='saida'){item.t=document.querySelector('input[name="mtipo"]:checked').value;item.p=item.t==='Fixo'?true:document.getElementById('m-p').checked;}
+  if(item.modo!=='entrada') item.pg=document.getElementById('m-pg').value;
+  if(item.modo==='saida'){item.t=document.querySelector('input[name="mtipo"]:checked').value;item.p=item.t==='Fixo'?true:document.getElementById('m-p').checked;}
   sD(d);closeModal();rAll();showT('✓ Atualizado com sucesso!');
 }
 function closeModal(){document.getElementById('modal').style.display='none';editIdx=null;}
@@ -987,6 +1016,7 @@ function setM(m){
   document.getElementById('fsec').style.display=e?'block':'none';
   document.getElementById('trow').style.display=e?'none':'flex';
   document.getElementById('cbrow').style.display=e?'none':'flex';
+  document.getElementById('pgwrap').style.display=e?'none':'block';
   document.getElementById('lorig').textContent=e?'Origem / Fonte':'Credor / Empresa';
   document.getElementById('badd').className='badd '+(e?'be':'bs');
   document.getElementById('blbl').textContent=e?'Adicionar entrada':'Adicionar saída';
@@ -998,14 +1028,17 @@ function addL(){
   const d=document.getElementById('idd').value.trim();
   const v=parseFloat(document.getElementById('iv').value);
   if(!c||!d||isNaN(v)||v<=0){showT('Preencha todos os campos.',true);return;}
+  const pg=modo==='saida'?document.getElementById('ipg').value:'';
+  if(modo==='saida'&&!pg){showT('Escolha a forma de pagamento.',true);return;}
   snapMes('adicionou '+c+' '+fmt(v));
   const dados=gD();
   if(modo==='entrada'){dados.unshift({modo:'entrada',t:'Entrada',c,d,v,p:false,cor:'#639922',f:fs});showT('✓ Entrada adicionada!');}
-  else{const t=document.querySelector('input[name="tipo"]:checked').value;const p=t==='Fixo'?true:document.getElementById('chk').checked;dados.push({modo:'saida',t,c,d,v,p,cor:nC(),pago:false});showT('✓ Saída adicionada!');}
+  else if(CARTAO_PG[pg]&&CARTAO_PG[pg].toLowerCase()!==c.toLowerCase()){lancarNoCartao(dados,CARTAO_PG[pg],c+' - '+d,v);showT('✓ Lançado na fatura '+CARTAO_PG[pg]);}
+  else{const t=document.querySelector('input[name="tipo"]:checked').value;const p=t==='Fixo'?true:document.getElementById('chk').checked;dados.push({modo:'saida',t,c,d,v,p,cor:nC(),pago:false,pg});showT('✓ Saída adicionada!');}
   sD(dados);
   document.getElementById('ic').value='';document.getElementById('acxb').className='acx';
   document.getElementById('idd').value='';document.getElementById('iv').value='';
-  document.getElementById('chk').checked=false;rAll();
+  document.getElementById('chk').checked=false;document.getElementById('ipg').value='';rAll();
 }
 
 let ahi=-1;
