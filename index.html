@@ -278,6 +278,8 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
   </div>
 </div>
 
+  <div style="display:flex;gap:8px;margin-bottom:8px"><select id="ofx-conta" style="width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:#222b3a;color:#e8edf5;font-family:inherit;cursor:pointer;width:auto"><option>Nubank</option><option>Nubank PJ</option></select><label style="width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:#222b3a;color:#e8edf5;font-family:inherit;cursor:pointer;text-align:center;font-size:13px">🏦 Conferir extrato (OFX)<input type="file" id="ofx-file" accept=".ofx" onchange="lerOFX(this)" style="display:none"></label></div>
+  <div id="ofx-box" class="cbox" style="display:none;max-height:420px;overflow:auto"></div>
   <button type="button" class="novo-toggle" onclick="toggleNovo()"><i class="ti ti-plus"></i> Novo lançamento <i class="ti ti-chevron-down" id="novo-chev"></i></button>
   <div id="novo-body" style="display:none">
   <div class="fbox">
@@ -795,6 +797,44 @@ function rAno(){
     ${linha('Total de entradas',e,'vg')}${linha('Total de saídas',s,'vr')}`;
 }
 
+let ofxAchados=[];
+function lerOFX(inp){
+  const file=inp.files[0]; if(!file) return;
+  const r=new FileReader();
+  r.onload=()=>{conferirOFX(String(r.result),document.getElementById('ofx-conta').value);inp.value='';};
+  r.readAsText(file);
+}
+function conferirOFX(txt,conta){
+  if(/<CREDITCARDMSGSRSV1>/i.test(txt)){showT('Esse é o OFX da fatura. Use o extrato da conta.',true);return;}
+  const tag=(b,t)=>((b.match(new RegExp('<'+t+'>([^<\r\n]*)','i'))||[])[1]||'').trim();
+  const tx=txt.split(/<STMTTRN>/i).slice(1).map(b=>{const dt=tag(b,'DTPOSTED');return{dt,key:dt.slice(0,4)+'-'+dt.slice(4,6),v:parseFloat(tag(b,'TRNAMT').replace(',','.')),memo:tag(b,'MEMO')};}).filter(t=>t.v<0);
+  if(!tx.length){showT('Não achei saídas nesse arquivo.',true);return;}
+  const usados=new Set(), sobra=[]; ofxAchados=[];
+  tx.forEach(t=>{
+    const cand=(todosDados[t.key]||[]).filter(d=>d.modo==='saida'&&!d.pg&&!usados.has(d)&&Math.abs(d.v+t.v)<0.005);
+    if(!cand.length){sobra.push(t);return;}
+    const m=t.memo.toLowerCase(), porNome=cand.filter(d=>m.includes(String(d.c).trim().toLowerCase()));
+    const d=porNome[0]||cand[0]; usados.add(d);
+    const pg=/boleto|fatura/i.test(t.memo)?'Boleto':/d[eé]bito|compra/i.test(t.memo)?'Débito':/pix|transfer/i.test(t.memo)?'Pix':'';
+    ofxAchados.push({d,t,pg,conta,certo:!!pg&&(porNome.length===1||cand.length===1)});
+  });
+  const data=t=>t.dt.slice(6,8)+'/'+t.dt.slice(4,6)+'/'+t.dt.slice(2,4);
+  const box=document.getElementById('ofx-box'); box.style.display='block';
+  box.innerHTML=`<div style="font-size:13px;margin-bottom:8px">${ofxAchados.length} encontrado(s), ${sobra.length} sem par. Confira e desmarque o que estiver errado.</div>`
+   +ofxAchados.map((a,i)=>`<label style="display:block;font-size:12.5px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)"><input type="checkbox" data-ofx="${i}" ${a.certo?'checked':''}> <b>${escAttr(a.d.c)}</b> ${fmt(a.d.v)} → ${a.pg||'forma não identificada'}${a.certo?'':' ⚠️ conferir'}<br><span style="color:#8a9ab5">${data(a.t)} ${escAttr(a.t.memo)}</span></label>`).join('')
+   +(sobra.length?`<details style="font-size:12px;color:#8a9ab5;margin:8px 0"><summary>Saídas do extrato sem lançamento</summary>${sobra.map(t=>`<div>${data(t)} · ${fmt(-t.v)} · ${escAttr(t.memo)}</div>`).join('')}</details>`:'')
+   +`<label style="display:block;font-size:12.5px;margin:8px 0"><input type="checkbox" id="ofx-pago" checked> Marcar também como pago</label><button type="button" class="badd bs" onclick="aplicarOFX()">Salvar marcados</button>`;
+}
+function aplicarOFX(){
+  const sel=[...document.querySelectorAll('[data-ofx]:checked')].map(c=>ofxAchados[+c.dataset.ofx]);
+  if(!sel.length){showT('Nada marcado.',true);return;}
+  const pago=document.getElementById('ofx-pago').checked;
+  sel.forEach(a=>{a.d.pg=a.pg;a.d.conta=a.conta;if(pago)a.d.pago=true;});
+  fbSave();rAll();
+  document.getElementById('ofx-box').style.display='none';
+  showT('✓ '+sel.length+' lançamento(s) identificado(s)');
+}
+
 function fL(id){const f=FORMAS.find(x=>x.id===id);return f?f.l:'—';}
 
 function rTable(){
@@ -819,7 +859,7 @@ function rTable(){
           ${d.subs && d.subs.length ? `<span style="font-size:11px;color:#5a6a80;margin-left:8px">${d.subs.map(x=>`${x.dt?dtCurta(x.dt)+' ':''}${x.desc}: ${fmt(x.val)}`).join(' · ')}</span>` : ''}
         </div>` : '';
       return`<div class="trow${(!e&&d.pago)?' pago':''}" style="${(!e&&isDet(d))?'flex-wrap:wrap;display:grid;grid-template-columns:68px 1fr 1fr 96px 80px 62px':''}"><span>${b}</span><span style="font-weight:500${!e?';cursor:pointer;text-decoration:underline dotted #5a6a80;text-underline-offset:3px':''}" ${!e?`onclick="openCred(gD()[${i}].c)" title="Ver quanto já paguei no ano"`:''}>${d.c}</span>
-        <span class="dcol" style="color:#8a9ab5">${d.d}${d.pg?`<br><small style="color:#378ADD">${d.pg}</small>`:''}</span>
+        <span class="dcol" style="color:#8a9ab5">${d.d}${d.pg||d.conta?`<br><small style="color:#378ADD">${[d.pg,d.conta].filter(Boolean).join(' · ')}</small>`:''}</span>
         <span style="font-variant-numeric:tabular-nums;${vs}">${e?'+ ':''}${fmt(d.v)}</span>
         <span>${via}</span>
         <span class="act-btns">
