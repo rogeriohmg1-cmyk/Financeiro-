@@ -246,6 +246,8 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
     <div class="anual-months" id="anual-months"></div>
   </div>
 
+  <div class="mes-nav" id="mes-nav-top"></div>
+
   <div class="cards-grid" id="cards"></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px;align-items:start"><div class="metric-card" id="card-cartoes"></div><div class="metric-card" id="card-ano"></div></div>
 
@@ -733,6 +735,11 @@ function rCards(){
       _av.textContent=_d<0?'mês passado':'mês futuro';
     }
   }
+  { // cópia da barra do mês no topo
+    const orig=document.getElementById('mes-nav'), topo=document.getElementById('mes-nav-top');
+    topo.className=orig.className;
+    topo.innerHTML=orig.innerHTML.replace(/ id="[^"]*"/g,'');
+  }
   document.getElementById('mes-tab').textContent=mn;
   document.getElementById('mes-dist').textContent=mn;
   document.getElementById('cards').innerHTML=`
@@ -1010,10 +1017,6 @@ function setTab(t){
     document.getElementById('tab-'+k).style.display=(k===t)?'block':'none';
     document.getElementById('tb-'+k).classList.toggle('on',k===t);
   });
-  // barra do mês: abaixo do progresso em Lançamentos; no topo das outras abas
-  const nav=document.getElementById('mes-nav');
-  if(t==='lanc') document.getElementById('prog-wrap').after(nav);
-  else document.getElementById('tab-'+t).prepend(nav);
   if(t==='graf'){ rPie(); rCredChart(); }
   if(t==='acum'){ rBalao(); }
 }
