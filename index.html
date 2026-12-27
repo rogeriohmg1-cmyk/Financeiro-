@@ -389,6 +389,7 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
     </div>
     <div class="sl-list" id="sl-list"></div>
     <div class="sl-add-row">
+      <select id="sl-pg" title="Forma de pagamento" style="width:100%;flex-basis:100%;grid-column:1/-1;background:#0f1318;color:#e8edf5;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px;font-family:inherit"></select>
       <input type="text" id="sl-desc" placeholder="Onde gastou? ex: iFood, Farmácia...">
       <input type="date" id="sl-dt" title="Data do gasto">
       <input type="number" id="sl-val" placeholder="Valor" step="0.01" min="0" inputmode="decimal">
@@ -782,7 +783,7 @@ function rPie(){
 
 const PAGS=['Cartão Nubank PJ','Cartão Nubank','Cartão Paula','Pensão','Dinheiro','Pix','Débito','Boleto'];
 const CARTAO_PG={'Cartão Nubank PJ':'Nubank PJ','Cartão Nubank':'Nubank','Cartão Paula':'Paula'};
-['ipg','m-pg'].forEach(id=>document.getElementById(id).innerHTML='<option value="">Selecione...</option>'+PAGS.map(p=>`<option>${p}</option>`).join(''));
+['ipg','m-pg','sl-pg'].forEach(id=>document.getElementById(id).innerHTML='<option value="">Selecione...</option>'+PAGS.map(p=>`<option>${p}</option>`).join(''));
 
 function lancarNoCartao(dados,cartao,desc,v){
   let f=dados.find(x=>isCartao(x)&&String(x.c).trim().toLowerCase()===cartao.toLowerCase());
@@ -1171,6 +1172,7 @@ function slEdit(i) {
   document.getElementById('sl-desc').value = x.desc;
   document.getElementById('sl-val').value = x.val;
   document.getElementById('sl-dt').value = x.dt || '';
+  document.getElementById('sl-pg').value = x.pg || '';
   slBtn();
   document.getElementById('sl-desc').focus();
 }
@@ -1187,6 +1189,7 @@ function openSL(i) {
   document.getElementById('sl-total-label').textContent = fmt(d.v);
   document.getElementById('sl-desc').value = '';
   document.getElementById('sl-val').value = '';
+  document.getElementById('sl-pg').value = '';
   document.getElementById('sl-dt').value = slLastDt || hojeISO();
   renderSL();
   document.getElementById('sl-modal').style.display = 'flex';
@@ -1204,18 +1207,21 @@ function slAdd() {
   const val = parseFloat(document.getElementById('sl-val').value);
   if (!desc || isNaN(val) || val <= 0) { showT('Preencha descrição e valor.', true); return; }
   const dt = document.getElementById('sl-dt').value || '';
+  const pg = document.getElementById('sl-pg').value;
   if (slEditIdx === null) {
     slLastDt = dt;
-    slItems.push(dt ? { desc, val, dt } : { desc, val });
+    slItems.push({ desc, val, ...(dt && { dt }), ...(pg && { pg }) });
   } else {
     const item = { ...slItems[slEditIdx], desc, val };
     if (dt) item.dt = dt; else delete item.dt;
+    if (pg) item.pg = pg; else delete item.pg;
     slItems[slEditIdx] = item;
     slEditIdx = null; slBtn();
     document.getElementById('sl-dt').value = slLastDt || hojeISO();
   }
   document.getElementById('sl-desc').value = '';
   document.getElementById('sl-val').value = '';
+  document.getElementById('sl-pg').value = '';
   document.getElementById('sl-desc').focus();
   slPersist();
   renderSL();
@@ -1266,7 +1272,7 @@ function renderSL() {
     ? slItems.map((x, i) => `
       <div class="sl-item">
         ${x.dt?`<span class="sl-item-dt">${dtCurta(x.dt)}</span>`:''}
-        <span class="sl-item-desc">${x.desc}</span>
+        <span class="sl-item-desc">${x.desc}${x.pg?` <small style="color:#5a6a80">· ${x.pg}</small>`:''}</span>
         <span class="sl-item-val">${fmt(x.val)}</span>
         <button class="sl-item-del" onclick="slEdit(${i})" title="Alterar"><i class="ti ti-pencil" style="font-size:12px"></i></button>
         <button class="sl-item-del" onclick="slRemove(${i})" title="Remover"><i class="ti ti-x" style="font-size:12px"></i></button>
