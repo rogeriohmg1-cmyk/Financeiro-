@@ -454,7 +454,7 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
     </div>
   </div>
 </div>
-<button class="undo-fab" id="undo-btn" onclick="desfazer()" title="Desfazer a última alteração"><i class="ti ti-arrow-back-up" style="font-size:18px"></i><span>Desfazer<small id="undo-lbl"></small></span></button>
+
 <div class="toast" id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
@@ -878,18 +878,27 @@ function rTable(){
 
 function rResumoCartoes(){
   const box=document.getElementById('card-cartoes'); if(!box) return;
-  const map={}; let tot=0, pago=0;
-  gD().forEach(d=>{
-    if(!isCartao(d)) return;
-    const n=String(d.c).trim(), k=n.toLowerCase();
-    if(!map[k]) map[k]={n,v:0};
-    map[k].v+=d.v; tot+=d.v; if(d.pago) pago+=d.v;
-  });
-  const linhas=Object.values(map).sort((a,b)=>b.v-a.v).map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:5px 0;border-top:1px solid rgba(255,255,255,.06)"><span style="color:#8a9ab5">${escAttr(x.n)}</span><span style="font-variant-numeric:tabular-nums">${fmt(x.v)}</span></div>`).join('');
-  box.innerHTML=`<div class="lbl"><span class="dot" style="background:#378ADD"></span>💳 Total dos cartões — ${NM[mesAtual]}/${String(anoAtual).slice(2)}</div>
-    <div class="val vr">${fmt(tot)}</div>
-    <div style="font-size:11px;color:#5a6a80;margin:4px 0 8px">Pago: ${fmt(pago)} · Pendente: ${fmt(tot-pago)}</div>
-    ${linhas||'<div style="font-size:12px;color:#5a6a80">Nenhum cartão neste mês.</div>'}`;
+  const map={}; let totM=0, pago=0, totA=0;
+  for(let m=0;m<12;m++){
+    const lista=m===mesAtual?gD():(todosDados[mk(anoAtual,m)]||[]);
+    lista.forEach(d=>{
+      if(!isCartao(d)) return;
+      const n=String(d.c).trim(), k=n.toLowerCase();
+      if(!map[k]) map[k]={n,m:0,a:0};
+      map[k].a+=d.v; totA+=d.v;
+      if(m===mesAtual){map[k].m+=d.v; totM+=d.v; if(d.pago) pago+=d.v;}
+    });
+  }
+  const col='text-align:right;min-width:88px;font-variant-numeric:tabular-nums';
+  const linha=(n,m,a,extra)=>`<div style="display:flex;gap:8px;font-size:13px;padding:5px 0;border-top:1px solid rgba(255,255,255,.06);${extra||''}"><span style="flex:1;color:#8a9ab5">${n}</span><span style="${col}">${m}</span><span style="${col}">${a}</span></div>`;
+  const linhas=Object.values(map).sort((x,y)=>y.a-x.a).map(x=>linha(escAttr(x.n),fmt(x.m),fmt(x.a))).join('');
+  box.innerHTML=`<div class="lbl"><span class="dot" style="background:#378ADD"></span>💳 Total dos cartões</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px 20px">
+      <div><div style="font-size:11px;color:#5a6a80">Mês · ${NM[mesAtual]}/${String(anoAtual).slice(2)}</div><div class="val vr">${fmt(totM)}</div></div>
+      <div><div style="font-size:11px;color:#5a6a80">Ano ${anoAtual}</div><div class="val vr">${fmt(totA)}</div></div>
+    </div>
+    <div style="font-size:11px;color:#5a6a80;margin:4px 0 8px">No mês — Pago: ${fmt(pago)} · Pendente: ${fmt(totM-pago)}</div>
+    ${linhas?linha('Cartão','Mês','Ano','color:#5a6a80')+linhas:'<div style="font-size:12px;color:#5a6a80">Nenhum cartão neste ano.</div>'}`;
 }
 
 function togglePago(i){
@@ -1024,9 +1033,9 @@ function rAll(){rCards();rAno();rResumoCartoes();rPie();rTable();rAnual();rBalao
 function rm(i){
   const d=gD();const it=d[i];if(!it)return;
   const mes=NM[mesAtual]+'/'+anoAtual;
-  if(!confirm('Excluir este lançamento de '+mes+'?\n\n'+(it.modo==='entrada'?'Entrada':'Saída')+': '+it.c+(it.d?' — '+it.d:'')+'\nValor: '+fmt(it.v)+'\n\nDepois de excluir, dá para desfazer pelo botão ↩ no canto da tela.'))return;
+  if(!confirm('Excluir este lançamento de '+mes+'?\n\n'+(it.modo==='entrada'?'Entrada':'Saída')+': '+it.c+(it.d?' — '+it.d:'')+'\nValor: '+fmt(it.v)+''))return;
   snapMes('excluiu '+it.c+' '+fmt(it.v));
-  d.splice(i,1);sD(d);rAll();showT('Lançamento removido ('+mes+'). Toque em ↩ para desfazer.');
+  d.splice(i,1);sD(d);rAll();showT('Lançamento removido ('+mes+').');
 }
 
 function openEdit(i){
