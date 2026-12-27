@@ -1163,6 +1163,8 @@ function openSL(i) {
   slEditIdx = null; slBtn();
   const d = gD()[i];
   slItems = d.subs ? JSON.parse(JSON.stringify(d.subs)) : [];
+  // o valor já lançado vira o 1º item, para não se perder na soma (cartões ficam de fora)
+  if (!d.subs && !isCartao(d) && d.v > 0) slItems.push({ desc: d.d || d.c, val: d.v });
   document.getElementById('sl-credor').textContent = d.c;
   document.getElementById('sl-total-txt').textContent = 'Total (soma dos gastos detalhados):';
   document.getElementById('sl-total-label').textContent = fmt(d.v);
