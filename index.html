@@ -345,8 +345,9 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
     <div style="position:relative;width:100%;height:230px"><canvas id="credC"></canvas></div>
     <div class="clist" id="cred-legend" style="margin-top:12px;max-height:340px"></div>
   </div>
+  <div style="margin-bottom:16px"><div style="font-weight:600;margin-bottom:8px">Gastos por grupo — <span id="grp-ano"></span></div><div id="grp-list"></div></div>
   <div class="sec"><i class="ti ti-credit-card"></i> Onde mais gastei no cartão — <span id="ci-per" style="color:#378ADD;text-transform:none;font-size:12px"></span></div>
-  <div class="cbox">
+    <div class="cbox">
     <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px">
       <div style="font-size:12px;color:#8a9ab5">Total detalhado: <strong id="ci-total" style="color:#E24B4A">—</strong></div>
       <select id="ci-cartao" onchange="rCartaoItens()" style="background:#0f1318;color:#e8edf5;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:6px 8px;font-size:12px"></select>
@@ -390,6 +391,7 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
     <div class="sl-list" id="sl-list"></div>
     <div class="sl-add-row">
       <select id="sl-pg" title="Forma de pagamento" style="width:100%;flex-basis:100%;grid-column:1/-1;background:#0f1318;color:#e8edf5;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px;font-family:inherit"></select>
+      <div style="grid-column:1/-1;display:flex;gap:8px"><input id="sl-g" list="lst-g" placeholder="Grupo: Ana, Eu, Carro..." style="flex:1;min-width:0;background:#0f1318;color:#e8edf5;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px;font-family:inherit"><input id="sl-sg" list="lst-sg" placeholder="Subgrupo: Presente..." style="flex:1;min-width:0;background:#0f1318;color:#e8edf5;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px;font-family:inherit"></div><datalist id="lst-g"></datalist><datalist id="lst-sg"></datalist>
       <input type="text" id="sl-desc" placeholder="Onde gastou? ex: iFood, Farmácia...">
       <input type="date" id="sl-dt" title="Data do gasto">
       <input type="number" id="sl-val" placeholder="Valor" step="0.01" min="0" inputmode="decimal">
@@ -924,6 +926,37 @@ function grupoGasto(n){
   const g=GRUPOS.find(([,r])=>r.test(t));
   return g?g[0]:'📦 Outros';
 }
+function baseG(n){return String(n).replace(/\s*\d{1,2}\s*\/\s*\d{1,2}\s*$/,'').trim().toLowerCase();}
+// [grupo, subgrupo]: usa o que foi marcado; senão deduz pelo credor e pelo nome
+function classifica(nome,x,credor){
+  const t=String(nome).toLowerCase(), c=String(credor||'').trim();
+  const cat=grupoGasto(nome).replace(/^\S+\s/,'');
+  const g=x.g||(/^(ana|carro|casa)$/i.test(c)?c:cat==='Carro'?'Carro':'Eu');
+  const sg=x.sg||(/abastec|combust|gasolina/.test(t)?'Abastecimento':/oficina|mec[aâ]nic/.test(t)?'Oficina':cat==='Carro'?'Geral':cat);
+  return [g,sg];
+}
+function rGrupos(){
+  const box=document.getElementById('grp-list'); if(!box) return;
+  const G={}, gs=new Set(['Eu','Ana','Carro','Casa']), sgs=new Set(['Alimentação','Abastecimento','Oficina','Presente','Saúde','Lazer','Compras','Assinatura','Pensão']);
+  for(let m=0;m<12;m++) (todosDados[mk(anoAtual,m)]||[]).forEach(d=>{
+    if(d.modo!=='saida') return;
+    const itens=d.subs&&d.subs.length?d.subs:[{desc:d.d||d.c,val:d.v,solto:true}];
+    itens.forEach(x=>{
+      if(!(x.val>0)) return;
+      const [g,sg]=x.solto&&isCartao(d)?['Sem detalhar',String(d.c)]:classifica(x.desc,x,d.c);
+      const k=g.trim().toLowerCase();
+      gs.add(x.g||'Eu'); if(x.sg) sgs.add(x.sg);
+      const o=G[k]||(G[k]={n:g,v:0,s:{}}), q=o.s[sg]||(o.s[sg]={v:0,l:[]});
+      o.v+=x.val; q.v+=x.val; q.l.push([NM[m],x.desc,x.val,d.c]);
+    });
+  });
+  const lin=(a,b)=>`<summary style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;padding:6px 0"><span>▸ ${escAttr(a)}</span><span style="color:#E24B4A">${fmt(b)}</span></summary>`;
+  box.innerHTML=Object.values(G).sort((a,b)=>b.v-a.v).map(o=>`<details style="background:#222b3a;border-radius:10px;padding:2px 12px;margin-bottom:6px;font-size:13px">${lin(o.n,o.v)}${Object.entries(o.s).sort((a,b)=>b[1].v-a[1].v).map(([n,q])=>`<details style="margin-left:12px">${lin(n,q.v)}${q.l.map(i=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#8a9ab5;padding:2px 0 2px 14px"><span>${i[0]} · ${escAttr(i[1])} (${escAttr(i[3])})</span><span>${fmt(i[2])}</span></div>`).join('')}</details>`).join('')}</details>`).join('');
+  document.getElementById('grp-ano').textContent=anoAtual;
+  const op=v=>[...v].map(n=>`<option value="${escAttr(n)}">`).join('');
+  document.getElementById('lst-g').innerHTML=op(gs);
+  document.getElementById('lst-sg').innerHTML=op(sgs);
+}
 function rCartaoItens(){
   const sel=document.getElementById('ci-cartao'); if(!sel) return;
   const ano=anoAtual, lim=11;
@@ -1047,7 +1080,7 @@ function setTab(t){
   if(t==='graf'){ rPie(); rCredChart(); }
   if(t==='acum'){ rBalao(); }
 }
-function rAll(){rCards();rAno();rResumoCartoes();rPie();rTable();rAnual();rBalao();rCredChart();rCartaoItens();atualizaUndoBtn();}
+function rAll(){rCards();rAno();rResumoCartoes();rPie();rTable();rAnual();rBalao();rCredChart();rCartaoItens();rGrupos();atualizaUndoBtn();}
 function rm(i){
   const d=gD();const it=d[i];if(!it)return;
   const mes=NM[mesAtual]+'/'+anoAtual;
@@ -1173,6 +1206,8 @@ function slEdit(i) {
   document.getElementById('sl-val').value = x.val;
   document.getElementById('sl-dt').value = x.dt || '';
   document.getElementById('sl-pg').value = x.pg || '';
+  document.getElementById('sl-g').value = x.g || '';
+  document.getElementById('sl-sg').value = x.sg || '';
   slBtn();
   document.getElementById('sl-desc').focus();
 }
@@ -1208,13 +1243,16 @@ function slAdd() {
   if (!desc || isNaN(val) || val <= 0) { showT('Preencha descrição e valor.', true); return; }
   const dt = document.getElementById('sl-dt').value || '';
   const pg = document.getElementById('sl-pg').value;
+  const g = document.getElementById('sl-g').value.trim(), sg = document.getElementById('sl-sg').value.trim();
   if (slEditIdx === null) {
     slLastDt = dt;
-    slItems.push({ desc, val, ...(dt && { dt }), ...(pg && { pg }) });
+    slItems.push({ desc, val, ...(dt && { dt }), ...(pg && { pg }), ...(g && { g }), ...(sg && { sg }) });
   } else {
     const item = { ...slItems[slEditIdx], desc, val };
     if (dt) item.dt = dt; else delete item.dt;
     if (pg) item.pg = pg; else delete item.pg;
+    if (g) item.g = g; else delete item.g;
+    if (sg) item.sg = sg; else delete item.sg;
     slItems[slEditIdx] = item;
     slEditIdx = null; slBtn();
     document.getElementById('sl-dt').value = slLastDt || hojeISO();
@@ -1223,6 +1261,14 @@ function slAdd() {
   document.getElementById('sl-val').value = '';
   document.getElementById('sl-pg').value = '';
   document.getElementById('sl-desc').focus();
+  if (g || sg) {
+    const alvo = baseG(desc);
+    [slItems, ...Object.values(todosDados).flatMap(l => l.map(x => x.subs || []))].forEach(l => l.forEach(x => {
+      if (baseG(x.desc) === alvo) { if (g) x.g = g; if (sg) x.sg = sg; }
+    }));
+  }
+  document.getElementById('sl-g').value = '';
+  document.getElementById('sl-sg').value = '';
   slPersist();
   renderSL();
 }
@@ -1272,7 +1318,7 @@ function renderSL() {
     ? slItems.map((x, i) => `
       <div class="sl-item">
         ${x.dt?`<span class="sl-item-dt">${dtCurta(x.dt)}</span>`:''}
-        <span class="sl-item-desc">${x.desc}${x.pg?` <small style="color:#5a6a80">· ${x.pg}</small>`:''}</span>
+        <span class="sl-item-desc">${x.desc} <small style="color:#378ADD">${escAttr(classifica(x.desc,x,document.getElementById('sl-credor').textContent).join(' › '))}</small>${x.pg?` <small style="color:#5a6a80">· ${x.pg}</small>`:''}</span>
         <span class="sl-item-val">${fmt(x.val)}</span>
         <button class="sl-item-del" onclick="slEdit(${i})" title="Alterar"><i class="ti ti-pencil" style="font-size:12px"></i></button>
         <button class="sl-item-del" onclick="slRemove(${i})" title="Remover"><i class="ti ti-x" style="font-size:12px"></i></button>
