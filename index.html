@@ -246,16 +246,6 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
     <div class="anual-months" id="anual-months"></div>
   </div>
 
-  <div class="mes-nav" id="mes-nav">
-    <button class="mes-nav-btn" onclick="mudaMes(-1)"><i class="ti ti-chevron-left"></i></button>
-    <div style="display:flex;align-items:center;gap:10px">
-      <span class="mes-label" id="mes-label">—</span>
-      <span class="mes-aviso" id="mes-aviso" style="display:none"></span>
-      <span class="mes-hoje" onclick="voltaHoje()">Hoje</span>
-    </div>
-    <button class="mes-nav-btn" onclick="mudaMes(1)"><i class="ti ti-chevron-right"></i></button>
-  </div>
-
   <div class="cards-grid" id="cards"></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px;align-items:start"><div class="metric-card" id="card-cartoes"></div><div class="metric-card" id="card-ano"></div></div>
 
@@ -277,6 +267,16 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
     <span id="prog-pend" style="color:#E24B4A"></span>
   </div>
 </div>
+
+  <div class="mes-nav" id="mes-nav">
+    <button class="mes-nav-btn" onclick="mudaMes(-1)"><i class="ti ti-chevron-left"></i></button>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span class="mes-label" id="mes-label">—</span>
+      <span class="mes-aviso" id="mes-aviso" style="display:none"></span>
+      <span class="mes-hoje" onclick="voltaHoje()">Hoje</span>
+    </div>
+    <button class="mes-nav-btn" onclick="mudaMes(1)"><i class="ti ti-chevron-right"></i></button>
+  </div>
 
   <div style="display:flex;gap:8px;margin-bottom:8px"><select id="ofx-conta" style="width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:#222b3a;color:#e8edf5;font-family:inherit;cursor:pointer;width:auto"><option>Nubank</option><option>Nubank PJ</option></select><label style="width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:#222b3a;color:#e8edf5;font-family:inherit;cursor:pointer;text-align:center;font-size:13px">🏦 Conferir extrato (OFX)<input type="file" id="ofx-file" accept=".ofx" onchange="lerOFX(this)" style="display:none"></label></div>
   <div id="ofx-box" class="cbox" style="display:none;max-height:420px;overflow:auto"></div>
@@ -788,11 +788,11 @@ function lancarNoCartao(dados,cartao,desc,v){
 
 function rAno(){
   const box=document.getElementById('card-ano'); if(!box) return;
-  const h=new Date(), lim=anoAtual<h.getFullYear()?11:anoAtual>h.getFullYear()?-1:h.getMonth();
+  const h=new Date(), lim=anoAtual<h.getFullYear()?11:anoAtual>h.getFullYear()?11:h.getMonth();
   let e=0,s=0;
   for(let m=0;m<=lim;m++){const t=calcMes(anoAtual,m);e+=t.e;s+=t.s;}
   const linha=(n,v,c)=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)"><span style="color:#8a9ab5">${n}</span><span class="${c}" style="font-weight:600;font-variant-numeric:tabular-nums">${fmt(v)}</span></div>`;
-  box.innerHTML=`<div class="lbl"><span class="dot" style="background:#5DCAA5"></span>📊 Ano ${anoAtual}${lim>=0?' — Jan a '+NM[lim]:''}</div>
+  box.innerHTML=`<div class="lbl"><span class="dot" style="background:#5DCAA5"></span>📊 Ano ${anoAtual} — Jan a ${NM[lim]}${anoAtual>h.getFullYear()?' (previsto)':''}</div>
     <div class="val ${e-s>=0?'vb':'vr'}">${fmt(e-s)}</div><div style="font-size:11px;color:#5a6a80;margin:4px 0 8px">Saldo (entradas menos saídas)</div>
     ${linha('Total de entradas',e,'vg')}${linha('Total de saídas',s,'vr')}`;
 }
@@ -1010,6 +1010,10 @@ function setTab(t){
     document.getElementById('tab-'+k).style.display=(k===t)?'block':'none';
     document.getElementById('tb-'+k).classList.toggle('on',k===t);
   });
+  // barra do mês: abaixo do progresso em Lançamentos; no topo das outras abas
+  const nav=document.getElementById('mes-nav');
+  if(t==='lanc') document.getElementById('prog-wrap').after(nav);
+  else document.getElementById('tab-'+t).prepend(nav);
   if(t==='graf'){ rPie(); rCredChart(); }
   if(t==='acum'){ rBalao(); }
 }
