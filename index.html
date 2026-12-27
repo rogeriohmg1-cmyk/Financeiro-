@@ -928,8 +928,15 @@ function rCartaoItens(){
     if(filtro!=='__todos'&&ck!==filtro) return;
     if(d.subs&&d.subs.length){
       d.subs.forEach(x=>{
-        const nm=baseNome(x.desc), k=nm.toLowerCase();
+        // agrupa pela 1ª palavra relevante (loja/tipo), sem acento
+        const full=baseNome(x.desc), ws=full.split(/\s+/);
+        while(ws.length>1&&/^(compra|loja|de|da|do|no|na|em)$/i.test(ws[0])) ws.shift();
+        const nm=ws.join(' '), k=ws[0].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
         if(!map[k]) map[k]={n:nm,v:0,q:0,meses:new Set(),sem:false};
+        const g=map[k], a=g.n.split(' ');
+        let i=0; while(i<a.length&&i<ws.length&&a[i].toLowerCase()===ws[i].toLowerCase()) i++;
+        g.n=a.slice(0,i||1).join(' ');
+        g.itens=g.itens||{}; g.itens[full]=(g.itens[full]||0)+x.val;
         map[k].v+=x.val; map[k].q++; map[k].meses.add(m); totDet+=x.val;
       });
     } else {
@@ -951,6 +958,7 @@ function rCartaoItens(){
       </div>
       <div style="height:5px;background:#0f1318;border-radius:4px;margin:6px 0 4px;overflow:hidden"><div style="height:100%;width:${(x.v/max*100).toFixed(1)}%;background:${x.sem?'#5a6a80':'#378ADD'}"></div></div>
       <div style="font-size:11px;color:#5a6a80">${((x.v/tot)*100).toFixed(1)}% do total · ${x.q} lançamento(s) em ${x.meses.size} mês(es)</div>
+      ${x.itens&&Object.keys(x.itens).length>1?`<details style="font-size:12px;color:#8a9ab5;margin-top:4px"><summary style="cursor:pointer">ver itens</summary>${Object.entries(x.itens).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<div style="display:flex;justify-content:space-between;padding:3px 0"><span>${escAttr(n)}</span><span>${fmt(v)}</span></div>`).join('')}</details>`:''}
     </div>`).join(''):'<div style="font-size:12px;color:#5a6a80;padding:6px 0">Nenhum lançamento de cartão em '+ano+'.</div>';
 }
 let crC=null;
