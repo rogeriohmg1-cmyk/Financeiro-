@@ -317,6 +317,10 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
       <input type="checkbox" id="chk">
       <label for="chk">Repete no próximo mês?</label>
     </div>
+    <div class="cbrow" id="anorow">
+      <input type="checkbox" id="chk-ano">
+      <label for="chk-ano">Repete o ano todo? (até dezembro)</label>
+    </div>
     <button class="badd bs" id="badd" onclick="addL()">
       <i class="ti ti-plus"></i> <span id="blbl">Adicionar saída</span>
     </button>
@@ -426,6 +430,10 @@ html,body{min-height:100%;background:#0f1318;color:#e8edf5;font-family:-apple-sy
     <div class="cbrow" id="m-crow">
       <input type="checkbox" id="m-p">
       <label for="m-p">Repete no próximo mês?</label>
+    </div>
+    <div class="cbrow" id="m-anorow">
+      <input type="checkbox" id="m-ano">
+      <label for="m-ano">Repete o ano todo? (até dezembro)</label>
     </div>
     <div class="mactions">
       <button class="mcancel" onclick="closeModal()">Cancelar</button>
@@ -1099,11 +1107,14 @@ function openEdit(i){
   document.getElementById('m-pgwrap').style.display=e?'none':'block';
   document.getElementById('m-pg').value=d.pg||'';
   document.getElementById('m-crow').style.display=e?'none':'flex';
+  document.getElementById('m-anorow').style.display=e?'none':'flex';
+  document.getElementById('m-ano').checked=false;
   if(!e){document.querySelectorAll('input[name="mtipo"]').forEach(r=>r.checked=r.value===d.t);document.getElementById('m-p').checked=!!d.p;}
   document.getElementById('modal').style.display='flex';
 }
 function saveEdit(){
   const d=gD(); const item=d[editIdx];
+  const jaRepetia=!!item.p;
   const nc=document.getElementById('m-c').value.trim();
   const nd=document.getElementById('m-d').value.trim();
   const nv=parseFloat(document.getElementById('m-v').value);
@@ -1112,7 +1123,13 @@ function saveEdit(){
   item.c=nc;item.d=nd;item.v=nv;
   if(item.modo!=='entrada') item.pg=document.getElementById('m-pg').value;
   if(item.modo==='saida'){item.t=document.querySelector('input[name="mtipo"]:checked').value;item.p=item.t==='Fixo'?true:document.getElementById('m-p').checked;}
-  sD(d);closeModal();rAll();showT('✓ Atualizado com sucesso!');
+  let msg='✓ Atualizado com sucesso!';
+  const anoTodo=document.getElementById('m-ano').checked, prox=!jaRepetia&&item.t!=='Fixo'&&document.getElementById('m-p').checked;
+  if(item.modo==='saida'&&(anoTodo||prox)){
+    const add=repetir(item.c,item.d,item.v,item.t,item.pg||'',item.cor,anoTodo);
+    if(add) msg='✓ Atualizado e repetido em mais '+add+(add===1?' mês':' meses');
+  }
+  sD(d);closeModal();rAll();showT(msg);
 }
 function closeModal(){document.getElementById('modal').style.display='none';editIdx=null;}
 
@@ -1123,12 +1140,38 @@ function setM(m){
   document.getElementById('fsec').style.display=e?'block':'none';
   document.getElementById('trow').style.display=e?'none':'flex';
   document.getElementById('cbrow').style.display=e?'none':'flex';
+  document.getElementById('anorow').style.display=e?'none':'flex';
   document.getElementById('pgwrap').style.display=e?'none':'block';
   document.getElementById('lorig').textContent=e?'Origem / Fonte':'Credor / Empresa';
   document.getElementById('badd').className='badd '+(e?'be':'bs');
   document.getElementById('blbl').textContent=e?'Adicionar entrada':'Adicionar saída';
 }
 document.querySelectorAll('input[name="tipo"]').forEach(r=>r.addEventListener('change',()=>{if(modo==='saida')document.getElementById('cbrow').style.display=r.value==='Fixo'?'none':'flex';}));
+
+// Copia o lançamento para os meses seguintes. Não duplica (mesmo credor + descrição) e continua parcelas "2/12".
+function repetir(c,desc,v,tipo,pg,cor,anoTodo){
+  const ultimo=anoTodo?11-mesAtual:1;
+  const cartao=CARTAO_PG[pg]&&CARTAO_PG[pg].toLowerCase()!==c.toLowerCase()?CARTAO_PG[pg]:null;
+  const igual=(a,b)=>String(a).trim().toLowerCase()===String(b).trim().toLowerCase();
+  let add=0;
+  for(let n=1;n<=ultimo;n++){
+    const ref=new Date(anoAtual,mesAtual+n,1), key=mk(ref.getFullYear(),ref.getMonth());
+    let dc=desc;
+    const mt=String(desc).match(/(\d+)\s*\/\s*(\d+)/);
+    if(mt){ const q=parseInt(mt[1],10)+n; if(q>parseInt(mt[2],10)) break; dc=desc.replace(mt[0],q+'/'+mt[2]); }
+    const arr=todosDados[key]||(todosDados[key]=[]);
+    if(cartao){
+      const nome=c+' - '+dc;
+      if(arr.some(x=>(x.subs||[]).some(i=>igual(i.desc,nome)))) continue;
+      lancarNoCartao(arr,cartao,nome,v);
+    }else{
+      if(arr.some(x=>x.modo==='saida'&&igual(x.c,c)&&igual(x.d,dc))) continue;
+      arr.push({modo:'saida',t:tipo,c,d:dc,v,p:true,cor,pago:false,pg});
+    }
+    add++;
+  }
+  return add;
+}
 
 function addL(){
   const c=document.getElementById('ic').value.trim();
@@ -1139,10 +1182,17 @@ function addL(){
   if(modo==='saida'&&!pg){showT('Escolha a forma de pagamento.',true);return;}
   snapMes('adicionou '+c+' '+fmt(v));
   const dados=gD();
+  const anoTodo=modo==='saida'&&document.getElementById('chk-ano').checked;
+  const prox=modo==='saida'&&document.getElementById('chk').checked&&document.getElementById('cbrow').style.display!=='none';
   if(modo==='entrada'){dados.unshift({modo:'entrada',t:'Entrada',c,d,v,p:false,cor:'#639922',f:fs});showT('✓ Entrada adicionada!');}
   else if(CARTAO_PG[pg]&&CARTAO_PG[pg].toLowerCase()!==c.toLowerCase()){lancarNoCartao(dados,CARTAO_PG[pg],c+' - '+d,v);showT('✓ Lançado na fatura '+CARTAO_PG[pg]);}
   else{const t=document.querySelector('input[name="tipo"]:checked').value;const p=t==='Fixo'?true:document.getElementById('chk').checked;dados.push({modo:'saida',t,c,d,v,p,cor:nC(),pago:false,pg});showT('✓ Saída adicionada!');}
+  if(anoTodo||prox){
+    const add=repetir(c,d,v,document.querySelector('input[name="tipo"]:checked').value,pg,nC(),anoTodo);
+    showT('✓ Lançado e repetido em mais '+add+(add===1?' mês':' meses'));
+  }
   sD(dados);
+  document.getElementById('chk-ano').checked=false;
   document.getElementById('ic').value='';document.getElementById('acxb').className='acx';
   document.getElementById('idd').value='';document.getElementById('iv').value='';
   document.getElementById('chk').checked=false;document.getElementById('ipg').value='';rAll();
