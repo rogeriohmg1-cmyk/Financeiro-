@@ -806,11 +806,11 @@ function lancarNoCartao(dados,cartao,desc,v){
 
 function rAno(){
   const box=document.getElementById('card-ano'); if(!box) return;
-  const h=new Date(), lim=anoAtual<h.getFullYear()?11:anoAtual>h.getFullYear()?11:h.getMonth();
+  const h=new Date(), lim=mesAtual; // soma de Jan até o mês aberto
   let e=0,s=0;
   for(let m=0;m<=lim;m++){const t=calcMes(anoAtual,m);e+=t.e;s+=t.s;}
   const linha=(n,v,c)=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)"><span style="color:#8a9ab5">${n}</span><span class="${c}" style="font-weight:600;font-variant-numeric:tabular-nums">${fmt(v)}</span></div>`;
-  box.innerHTML=`<div class="lbl"><span class="dot" style="background:#5DCAA5"></span>📊 Ano ${anoAtual} — Jan a ${NM[lim]}${anoAtual>h.getFullYear()?' (previsto)':''}</div>
+  box.innerHTML=`<div class="lbl"><span class="dot" style="background:#5DCAA5"></span>📊 Ano ${anoAtual} — Jan a ${NM[lim]}${anoAtual*12+lim>h.getFullYear()*12+h.getMonth()?' (previsto)':''}</div>
     <div class="val ${e-s>=0?'vb':'vr'}">${fmt(e-s)}</div><div style="font-size:11px;color:#5a6a80;margin:4px 0 8px">Saldo (entradas menos saídas)</div>
     ${linha('Total de entradas',e,'vg')}${linha('Total de saídas',s,'vr')}`;
 }
